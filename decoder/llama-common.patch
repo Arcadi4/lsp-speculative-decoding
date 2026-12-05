@@ -1,0 +1,272 @@
+--- a/common.h
++++ b/common.h
+@@ -187,6 +187,7 @@
+     COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K4V,  // self-speculative decoding with n-gram keys and 4 m-gram values
+     COMMON_SPECULATIVE_TYPE_NGRAM_MOD,
+     COMMON_SPECULATIVE_TYPE_NGRAM_CACHE,    // self-speculative decoding with 3-level n-gram cache
++    COMMON_SPECULATIVE_TYPE_LSP,            // local LSP draft service over HTTP or a local symbol index
+     COMMON_SPECULATIVE_TYPE_COUNT           // number of types, unknown type
+ };
+ 
+@@ -391,6 +392,26 @@
+     std::string lookup_cache_dynamic; // path of dynamic ngram cache file for lookup decoding
+ };
+ 
++struct common_params_speculative_lsp {
++    int32_t port = 8765; // local LSP draft service port, always contacted on 127.0.0.1
++
++    // the exact raw source supplied to the model, without BOS or special-token normalization
++    // the raw-source caller opts in by pointing this at its prompt before common_speculative_init()
++    const std::string * raw_prompt = nullptr;
++
++    bool    async = false; // query the service from a worker thread and harvest ready drafts without blocking
++    int32_t wait_ms = 0;   // bounded wait after launching a new async request (0 = pure async)
++
++    // local symbol index: when set, --spec-type lsp resolves drafts from this file and
++    // never contacts a service. The producer contract is documented in lsp-index.h.
++    std::string index_path;      // JSON index from `lsp-draft -index`
++    int32_t     index_min  = 1;  // minimum number of tokens a resolved draft must contain
++    bool        index_copy = false; // append the continuation copied from a prior occurrence
++    bool        index_span = false; // retrieve token spans anchored on indexed symbols
++    int32_t     trust_match = 0; // omit the symbol check at this context length (0: always check)
++    int32_t     index_chunk = 0; // verify a long local proposal in short pieces (0: one batch)
++};
++
+ struct common_params_speculative {
+     std::vector<enum common_speculative_type> types = { COMMON_SPECULATIVE_TYPE_NONE };
+ 
+@@ -406,6 +427,8 @@
+     common_params_speculative_ngram_map ngram_map_k4v;
+ 
+     common_params_speculative_ngram_cache ngram_cache;
++    common_params_speculative_lsp       lsp;
++    int32_t rollback_slots = -1; // same target configuration for ordinary and speculative benchmarks
+ 
+     bool has_dft() const {
+         return !draft.mparams.empty();
+@@ -416,8 +439,12 @@
+     }
+ 
+     uint32_t need_n_rs_seq() const {
++        if (rollback_slots >= 0) {
++            return rollback_slots;
++        }
+         bool needs_rs_seq = std::any_of(types.begin(), types.end(), [&](auto t) {
+-            return t == COMMON_SPECULATIVE_TYPE_DRAFT_MTP     ||
++            return (t == COMMON_SPECULATIVE_TYPE_LSP && !lsp.index_path.empty()) ||
++                   t == COMMON_SPECULATIVE_TYPE_DRAFT_MTP     ||
+                    t == COMMON_SPECULATIVE_TYPE_DRAFT_EAGLE3  ||
+                    t == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH  ||
+                    t == COMMON_SPECULATIVE_TYPE_DRAFT_DSPARK  ||
+--- a/arg.cpp
++++ b/arg.cpp
+@@ -4364,6 +4364,101 @@
+         }
+     ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_TYPE"));
+     add_opt(common_arg(
++        {"--spec-lsp-port"}, "PORT",
++        string_format("port of the local LSP draft service on 127.0.0.1, used by --spec-type lsp (default: %d)",
++            params.speculative.lsp.port),
++        [](common_params & params, int value) {
++            if (value < 1 || value > 65535) {
++                throw std::invalid_argument("lsp port must be between 1 and 65535 inclusive");
++            }
++            params.speculative.lsp.port = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_PORT"));
++    add_opt(common_arg(
++        {"--spec-lsp-async"},
++        {"--no-spec-lsp-async"},
++        string_format("query the LSP draft service asynchronously and harvest ready drafts without blocking, "
++                      "used by --spec-type lsp (default: %s)", params.speculative.lsp.async ? "enabled" : "disabled"),
++        [](common_params & params, bool value) {
++            params.speculative.lsp.async = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_ASYNC"));
++    add_opt(common_arg(
++        {"--spec-lsp-wait-ms"}, "N",
++        string_format("after launching a new asynchronous LSP request, wait up to N ms once for its response; "
++                      "requires --spec-lsp-async, 0 is pure async (default: %d)", params.speculative.lsp.wait_ms),
++        [](common_params & params, int value) {
++            if (value < 0 || value > 250) {
++                throw std::invalid_argument("lsp wait must be between 0 and 250 ms inclusive");
++            }
++            params.speculative.lsp.wait_ms = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_WAIT_MS"));
++    add_opt(common_arg(
++        {"--spec-rollback-slots"}, "N",
++        "set recurrent rollback slots on the target, including ordinary reference runs (default: automatic)",
++        [](common_params & params, int value) {
++            if (value < 0 || value > 64) {
++                throw std::invalid_argument("rollback slots must be between 0 and 64");
++            }
++            params.speculative.rollback_slots = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE}));
++    add_opt(common_arg(
++        {"--spec-lsp-index-chunk"}, "N",
++        "verify at most N index tokens per batch, retaining the tail only after a matching bonus token",
++        [](common_params & params, int value) {
++            if (value < 1 || value > 64) {
++                throw std::invalid_argument("index chunk must be between 1 and 64");
++            }
++            params.speculative.lsp.index_chunk = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE}));
++    add_opt(common_arg(
++        {"--spec-lsp-index"}, "FILE",
++        "load a local Go symbol index emitted by `lsp-draft -index` and resolve drafts from it; "
++        "used by --spec-type lsp, loads once, and never contacts an HTTP service",
++        [](common_params & params, const std::string & value) {
++            params.speculative.lsp.index_path = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_INDEX"));
++    add_opt(common_arg(
++        {"--spec-lsp-index-min"}, "N",
++        string_format("minimum index proposal length; 0 chooses by observed acceptance (default: %d)",
++                      params.speculative.lsp.index_min),
++        [](common_params & params, int value) {
++            if (value < 0 || value > 64) {
++                throw std::invalid_argument("lsp index min must be between 0 and 64 tokens inclusive");
++            }
++            params.speculative.lsp.index_min = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_INDEX_MIN"));
++    add_opt(common_arg(
++        {"--spec-lsp-index-copy"},
++        {"--no-spec-lsp-index-copy"},
++        string_format("append the continuation copied from a prior committed occurrence of the resolved "
++                      "identifier (default: %s)", params.speculative.lsp.index_copy ? "enabled" : "disabled"),
++        [](common_params & params, bool value) {
++            params.speculative.lsp.index_copy = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_LSP_INDEX_COPY"));
++    add_opt(common_arg(
++        {"--spec-lsp-index-span"},
++        "try token continuations from committed spans containing an indexed symbol before completing names",
++        [](common_params & params) { params.speculative.lsp.index_span = true; }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE}));
++    add_opt(common_arg(
++        {"--spec-lsp-trust-match"}, "N",
++        "trust a committed span without a symbol anchor after N matching tokens (2..16, default: require an anchor)",
++        [](common_params & params, int value) {
++            if (value < 2 || value > 16) {
++                throw std::invalid_argument("lsp trust-match must be between 2 and 16");
++            }
++            params.speculative.lsp.index_span = true;
++            params.speculative.lsp.trust_match = value;
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE}));
++    add_opt(common_arg(
+         {"--spec-ngram-mod-n-min"}, "N",
+         string_format("minimum number of ngram tokens to use for ngram-based speculative decoding (default: %d)", params.speculative.ngram_mod.n_min),
+         [](common_params & params, int value) {
+--- a/speculative.cpp
++++ b/speculative.cpp
+@@ -3,23 +3,31 @@
+ #include "common.h"
+ #include "ggml.h"
+ #include "ggml-cpp.h"
++#include "json.h"
+ #include "llama.h"
+ #include "log.h"
++#include "lsp-index.h"
+ #include "ngram-cache.h"
+ #include "ngram-map.h"
+ #include "ngram-mod.h"
+ #include "sampling.h"
++#include "unicode.h"
+ 
+ #include <algorithm>
+ #include <cassert>
++#include <chrono>
+ #include <cmath>
+ #include <cstring>
+ #include <fstream>
++#include <future>
+ #include <iomanip>
+ #include <map>
+ #include <random>
++#include <string_view>
+ #include <cinttypes>
+ 
++#include <cpp-httplib/httplib.h>
++
+ #define SPC_DBG(fmt, ...) LOG_DBG("spec %12.*s: " fmt, 12, __func__, __VA_ARGS__)
+ #define SPC_TRC(fmt, ...) LOG_TRC("spec %12.*s: " fmt, 12, __func__, __VA_ARGS__)
+ #define SPC_INF(fmt, ...) LOG_INF("spec %12.*s: " fmt, 12, __func__, __VA_ARGS__)
+@@ -82,7 +90,8 @@
+     {"ngram-map-k",    COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K},
+     {"ngram-map-k4v",  COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K4V},
+     {"ngram-mod",      COMMON_SPECULATIVE_TYPE_NGRAM_MOD},
+-    {"ngram-cache",    COMMON_SPECULATIVE_TYPE_NGRAM_CACHE}
++    {"ngram-cache",    COMMON_SPECULATIVE_TYPE_NGRAM_CACHE},
++    {"lsp",            COMMON_SPECULATIVE_TYPE_LSP}
+ };
+ 
+ static std::string common_speculative_get_devices_str(const std::vector<ggml_backend_dev_t> & devices) {
+@@ -2877,6 +2886,9 @@
+     }
+ };
+ 
++#include "lsp-http.h"
++#include "lsp-index-draft.h"
++
+ struct common_speculative {
+     common_speculative_draft_params_vec dparams;
+ 
+@@ -2947,6 +2959,7 @@
+         case COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K4V:  return "ngram-map-k4v";
+         case COMMON_SPECULATIVE_TYPE_NGRAM_MOD:      return "ngram-mod";
+         case COMMON_SPECULATIVE_TYPE_NGRAM_CACHE:    return "ngram-cache";
++        case COMMON_SPECULATIVE_TYPE_LSP:            return "lsp";
+         default:                                     return "unknown";
+     }
+ }
+@@ -3050,6 +3063,9 @@
+             case COMMON_SPECULATIVE_TYPE_NGRAM_CACHE:
+                 n_max = std::max(n_max, (int32_t) 8);
+                 break;
++            case COMMON_SPECULATIVE_TYPE_LSP:
++                n_max = std::max(n_max, std::max(0, spec->draft.n_max));
++                break;
+             case COMMON_SPECULATIVE_TYPE_NONE:
+             case COMMON_SPECULATIVE_TYPE_COUNT:
+                 break;
+@@ -3338,10 +3354,11 @@
+         };
+ 
+         // when adding a new type - update here the logic above
+-        static_assert(COMMON_SPECULATIVE_TYPE_COUNT == 13);
++        static_assert(COMMON_SPECULATIVE_TYPE_COUNT == 14);
+ 
+         // this list here defines the priority of the speculators
+         // the one with highest priority are listed first
++        add_config_if_enabled(COMMON_SPECULATIVE_TYPE_LSP);
+         add_config_if_enabled(COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE);
+         add_config_if_enabled(COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K);
+         add_config_if_enabled(COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K4V);
+@@ -3453,6 +3470,14 @@
+                 impls.push_back(create_state_ngram_cache(config, n_seq));
+                 break;
+             }
++            case COMMON_SPECULATIVE_TYPE_LSP: {
++                if (!config.params.lsp.index_path.empty()) {
++                    impls.push_back(std::make_unique<common_speculative_impl_lsp_index>(config.params, n_seq));
++                } else {
++                    impls.push_back(std::make_unique<common_speculative_impl_lsp>(config.params, n_seq));
++                }
++                break;
++            }
+             default:
+                 break;
+         }
+@@ -3472,6 +3497,7 @@
+             case COMMON_SPECULATIVE_TYPE_NGRAM_MAP_K4V:
+             case COMMON_SPECULATIVE_TYPE_NGRAM_MOD:
+             case COMMON_SPECULATIVE_TYPE_NGRAM_CACHE:
++            case COMMON_SPECULATIVE_TYPE_LSP:
+                 return false;
+             default:
+                 return true;

@@ -1,0 +1,9 @@
+The llama.cpp submodule is pinned to the engine used in the published repository:
+https://github.com/ggml-org/llama.cpp at a105b192467c08611c1a00aec4f322bb947275ee.
+
+The verification driver in decoder/ is derived from llama.cpp's speculative-simple
+example. The accompanying patch extends llama-common for the LSP experiment.
+llama.cpp is MIT licensed, Copyright (c) 2023-2026 The ggml authors. See LICENSE.
+The research additions are released under the same MIT terms.
+
+This repository is not affiliated with or endorsed by the llama.cpp project.
