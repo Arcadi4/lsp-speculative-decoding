@@ -1,0 +1,38 @@
+{
+  "index-span": {
+    "pos": 60,
+    "row": 0,
+    "draft": 0,
+    "top": 180478,
+    "top_logit": 26.3195972,
+    "next": 220,
+    "next_logit": 26.2810688
+  },
+  "empty": {
+    "pos": 60,
+    "row": 0,
+    "draft": 0,
+    "top": 220,
+    "top_logit": 26.3415394,
+    "next": 180478,
+    "next_logit": 26.3213596
+  },
+  "dspark": {
+    "pos": 60,
+    "row": 1,
+    "draft": 6,
+    "top": 180478,
+    "top_logit": 26.3073273,
+    "next": 220,
+    "next_logit": 26.279026
+  },
+  "none": {
+    "pos": 60,
+    "row": 0,
+    "draft": 0,
+    "top": 220,
+    "top_logit": 26.3415394,
+    "next": 180478,
+    "next_logit": 26.3213596
+  }
+}

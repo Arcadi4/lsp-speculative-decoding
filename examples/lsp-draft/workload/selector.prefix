@@ -1,0 +1,5 @@
+package ledger
+
+// Account returns the AccountIdentifier of the supplied entry.
+func Account(entry Entry) string {
+	return entry.

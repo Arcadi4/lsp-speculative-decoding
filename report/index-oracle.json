@@ -1,0 +1,74 @@
+{
+  "main-color/0-color": {
+    "output_tokens": 48,
+    "batches": {
+      "index-span+ngram+dspark": 14,
+      "index-span": 28,
+      "none": 48,
+      "index-span+dspark": 14,
+      "empty+ngram+dspark": 14,
+      "dspark": 12
+    },
+    "hindsight_batches": 12
+  },
+  "main-csv/0-writer": {
+    "output_tokens": 48,
+    "batches": {
+      "index-span+ngram+dspark": 14,
+      "dspark": 11,
+      "index-span+dspark": 14,
+      "index-span": 44,
+      "none": 48,
+      "empty+ngram+dspark": 11
+    },
+    "hindsight_batches": 11
+  },
+  "main-ledger/2-selector": {
+    "output_tokens": 48,
+    "batches": {
+      "dspark": 10,
+      "empty+ngram+dspark": 10,
+      "index-span+dspark": 12,
+      "index-span+ngram+dspark": 12,
+      "none": 48,
+      "index-span": 34
+    },
+    "hindsight_batches": 10
+  },
+  "main-ledger/1-repeated": {
+    "output_tokens": 48,
+    "batches": {
+      "empty+ngram+dspark": 11,
+      "index-span": 15,
+      "index-span+ngram+dspark": 11,
+      "index-span+dspark": 11,
+      "none": 48,
+      "dspark": 12
+    },
+    "hindsight_batches": 11
+  },
+  "main-ledger/0-arithmetic": {
+    "output_tokens": 48,
+    "batches": {
+      "index-span": 47,
+      "dspark": 10,
+      "empty+ngram+dspark": 10,
+      "index-span+dspark": 10,
+      "index-span+ngram+dspark": 10,
+      "none": 48
+    },
+    "hindsight_batches": 10
+  },
+  "main-token/0-token": {
+    "output_tokens": 48,
+    "batches": {
+      "empty+ngram+dspark": 11,
+      "index-span+dspark": 13,
+      "index-span": 44,
+      "none": 48,
+      "index-span+ngram+dspark": 13,
+      "dspark": 11
+    },
+    "hindsight_batches": 11
+  }
+}

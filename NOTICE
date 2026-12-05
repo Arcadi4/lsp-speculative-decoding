@@ -1,0 +1,11 @@
+This repository is a modified, pruned distribution of llama.cpp.
+
+Upstream project: https://github.com/ggml-org/llama.cpp
+Imported revision: a105b192467c08611c1a00aec4f322bb947275ee (2026-12-05)
+llama.cpp license: MIT, Copyright (c) 2023-2026 The ggml authors. See LICENSE.
+
+Research additions in common/lsp-index.h, common/speculative.cpp, common/arg.cpp,
+common/common.h, examples/speculative-simple, examples/lsp-draft,
+tests/test-lsp-index.cpp and report/ are released under the same MIT terms.
+
+This repository is not affiliated with or endorsed by the llama.cpp project.

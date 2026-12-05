@@ -1,0 +1,7 @@
+package ledger
+
+// Sum counts the number of nonzero integers in values.
+func CountNonzero(values []int) int {
+	count := 0
+	for _, v := range values {
+		if v !=

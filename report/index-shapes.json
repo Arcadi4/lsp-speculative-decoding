@@ -1,0 +1,114 @@
+[
+  {
+    "shape": "shape-cap1",
+    "mode": "none",
+    "decode_tps": 36.99466159325988,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap1",
+    "mode": "index-span",
+    "decode_tps": 43.61553721734236,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap2",
+    "mode": "none",
+    "decode_tps": 38.16004202374628,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap2",
+    "mode": "index-span",
+    "decode_tps": 46.73924394891109,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap3",
+    "mode": "none",
+    "decode_tps": 37.62375422752848,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap3",
+    "mode": "index-span",
+    "decode_tps": 42.17993829865901,
+    "equal": false,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-cap4",
+    "mode": "none",
+    "decode_tps": 37.49175474299988,
+    "equal": true,
+    "original_equal": true,
+    "first_diff_original": null
+  },
+  {
+    "shape": "shape-cap4",
+    "mode": "index-span",
+    "decode_tps": 41.72981380026677,
+    "equal": false,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-ub2",
+    "mode": "none",
+    "decode_tps": 38.48318525324341,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-ub2",
+    "mode": "index-span",
+    "decode_tps": 23.235120174582885,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-ub4",
+    "mode": "none",
+    "decode_tps": 38.37135961718174,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-ub4",
+    "mode": "index-span",
+    "decode_tps": 28.353737687167897,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 60
+  },
+  {
+    "shape": "shape-ub8",
+    "mode": "none",
+    "decode_tps": 37.749990464195115,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 2
+  },
+  {
+    "shape": "shape-ub8",
+    "mode": "index-span",
+    "decode_tps": 36.39291611887746,
+    "equal": true,
+    "original_equal": false,
+    "first_diff_original": 2
+  }
+]
